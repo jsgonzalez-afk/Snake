@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SNAKE</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050810;
+    --grid: #0a1020;
+    --neon: #00ffe5;
+    --neon2: #ff2d78;
+    --neon3: #ffe600;
+    --dim: #0d3030;
+    --glow: 0 0 8px #00ffe5, 0 0 20px #00ffe588, 0 0 40px #00ffe533;
+    --glow2: 0 0 8px #ff2d78, 0 0 20px #ff2d7888;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--neon);
+    overflow: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: 
+      repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,255,229,0.015) 2px, rgba(0,255,229,0.015) 4px),
+      repeating-linear-gradient(90deg, transparent, transparent 2px, rgba(0,255,229,0.015) 2px, rgba(0,255,229,0.015) 4px);
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: 2.8rem;
+    letter-spacing: 0.3em;
+    text-shadow: var(--glow);
+    margin-bottom: 0.3rem;
+    text-transform: uppercase;
+  }
+
+  .stats {
+    display: flex;
+    gap: 3rem;
+    margin-bottom: 1.2rem;
+    font-size: 0.85rem;
+    letter-spacing: 0.15em;
+  }
+
+  .stat-label { color: #336655; }
+  .stat-val {
+    color: var(--neon);
+    text-shadow: 0 0 8px var(--neon);
+    font-size: 1.1rem;
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+  }
+
+  #canvas-wrap {
+    position: relative;
+  }
+
+  canvas {
+    display: block;
+    border: 1px solid var(--neon);
+    box-shadow: var(--glow), inset 0 0 60px rgba(0,255,229,0.03);
+  }
+
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(5,8,16,0.88);
+    gap: 1rem;
+  }
+
+  #overlay h2 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    color: var(--neon2);
+    text-shadow: var(--glow2);
+  }
+
+  #overlay p {
+    font-size: 0.8rem;
+    letter-spacing: 0.12em;
+    color: #558877;
+  }
+
+  button {
+    margin-top: 0.5rem;
+    background: transparent;
+    border: 1px solid var(--neon);
+    color: var(--neon);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    padding: 0.7rem 2.5rem;
+    cursor: pointer;
+    text-transform: uppercase;
+    box-shadow: var(--glow);
+    transition: background 0.15s, color 0.15s;
+  }
+
+  button:hover {
+    background: var(--neon);
+    color: var(--bg);
+  }
+
+  .hint {
+    margin-top: 0.8rem;
+    font-size: 0.7rem;
+    color: #224433;
+    letter-spacing: 0.1em;
+  }
+</style>
+</head>
+<body>
+
+<h1>SNAKE</h1>
+
+<div class="stats">
+  <div>
+    <div class="stat-label">SCORE</div>
+    <div class="stat-val" id="score">000</div>
+  </div>
+  <div>
+    <div class="stat-label">BEST</div>
+    <div class="stat-val" id="best">000</div>
+  </div>
+  <div>
+    <div class="stat-label">LEVEL</div>
+    <div class="stat-val" id="level">1</div>
+  </div>
+</div>
+
+<div id="canvas-wrap">
+  <canvas id="c" width="420" height="420"></canvas>
+  <div id="overlay">
+    <h2 id="overlay-title">SNAKE</h2>
+    <p id="overlay-msg">NAVIGATE THE GRID. EAT. GROW. SURVIVE.</p>
+    <button id="btn">START GAME</button>
+    <div class="hint">ARROW KEYS OR WASD TO MOVE</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const COLS = 21, ROWS = 21;
+const CELL = canvas.width / COLS;
+
+let snake, dir, nextDir, food, score, best = 0, level, gameLoop, alive;
+
+function pad(n) { return String(n).padStart(3, '0'); }
+function setScore(s) { score = s; document.getElementById('score').textContent = pad(s); }
+function setBest(b) { best = b; document.getElementById('best').textContent = pad(b); }
+function setLevel(l) { level = l; document.getElementById('level').textContent = l; }
+
+function placeFood() {
+  let pos;
+  do {
+    pos = { x: Math.floor(Math.random()*COLS), y: Math.floor(Math.random()*ROWS) };
+  } while (snake.some(s => s.x===pos.x && s.y===pos.y));
+  food = pos;
+}
+
+function init() {
+  const mid = Math.floor(COLS/2);
+  snake = [{x:mid,y:mid},{x:mid-1,y:mid},{x:mid-2,y:mid}];
+  dir = {x:1,y:0};
+  nextDir = {x:1,y:0};
+  alive = true;
+  setScore(0);
+  setLevel(1);
+  placeFood();
+}
+
+function speed() { return Math.max(80, 160 - (level-1)*12); }
+
+function step() {
+  dir = nextDir;
+  const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+  // Wall collision
+  if (head.x<0||head.x>=COLS||head.y<0||head.y>=ROWS) { die(); return; }
+  // Self collision
+  if (snake.some(s=>s.x===head.x&&s.y===head.y)) { die(); return; }
+
+  snake.unshift(head);
+
+  if (head.x===food.x && head.y===food.y) {
+    const ns = score + 10 + (level-1)*5;
+    setScore(ns);
+    if (ns > best) setBest(ns);
+    setLevel(Math.floor(score/50)+1);
+    placeFood();
+  } else {
+    snake.pop();
+  }
+
+  draw();
+}
+
+function die() {
+  alive = false;
+  clearInterval(gameLoop);
+  document.getElementById('overlay-title').textContent = 'GAME OVER';
+  document.getElementById('overlay-msg').textContent = 'SCORE: ' + pad(score);
+  document.getElementById('btn').textContent = 'PLAY AGAIN';
+  document.getElementById('overlay').style.display = 'flex';
+}
+
+function draw() {
+  // BG
+  ctx.fillStyle = '#050810';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // Grid dots
+  ctx.fillStyle = 'rgba(0,255,229,0.07)';
+  for(let x=0;x<COLS;x++) for(let y=0;y<ROWS;y++) {
+    ctx.fillRect(x*CELL+CELL/2-0.5, y*CELL+CELL/2-0.5, 1, 1);
+  }
+
+  // Food
+  const fx = food.x*CELL, fy = food.y*CELL;
+  ctx.save();
+  ctx.shadowColor = '#ff2d78';
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = '#ff2d78';
+  ctx.fillRect(fx+3, fy+3, CELL-6, CELL-6);
+  ctx.shadowBlur = 6;
+  ctx.fillStyle = '#ffaacc';
+  ctx.fillRect(fx+5, fy+5, CELL-10, CELL-10);
+  ctx.restore();
+
+  // Snake
+  snake.forEach((seg, i) => {
+    const isHead = i===0;
+    const t = i/snake.length;
+    const alpha = 1 - t*0.55;
+    const x = seg.x*CELL, y = seg.y*CELL;
+
+    ctx.save();
+    ctx.shadowColor = '#00ffe5';
+    ctx.shadowBlur = isHead ? 20 : 10;
+    
+    if (isHead) {
+      ctx.fillStyle = '#00ffe5';
+    } else {
+      const g = Math.round(180 + (75*(1-t)));
+      ctx.fillStyle = `rgba(0,${g},180,${alpha})`;
+    }
+    ctx.fillRect(x+1, y+1, CELL-2, CELL-2);
+
+    if (isHead) {
+      // Eyes
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#050810';
+      const ex = dir.x, ey = dir.y;
+      const cx2 = x + CELL/2, cy2 = y + CELL/2;
+      const eyeOff = 3.5;
+      const e1x = cx2 + ey*eyeOff + ex*3, e1y = cy2 + ex*eyeOff + ey*3;
+      const e2x = cx2 - ey*eyeOff + ex*3, e2y = cy2 - ex*eyeOff + ey*3;
+      ctx.beginPath(); ctx.arc(e1x,e1y,1.8,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(e2x,e2y,1.8,0,Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  });
+}
+
+document.addEventListener('keydown', e => {
+  const map = {
+    ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1},ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},
+    w:{x:0,y:-1},s:{x:0,y:1},a:{x:-1,y:0},d:{x:1,y:0}
+  };
+  const nd = map[e.key];
+  if (nd && !(nd.x===-dir.x && nd.y===-dir.y)) {
+    nextDir = nd;
+    e.preventDefault();
+  }
+});
+
+// Mobile swipe
+let tx=0,ty=0;
+canvas.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;});
+canvas.addEventListener('touchend',e=>{
+  const dx=e.changedTouches[0].clientX-tx, dy=e.changedTouches[0].clientY-ty;
+  if(Math.abs(dx)>Math.abs(dy)) nextDir=dx>0?{x:1,y:0}:{x:-1,y:0};
+  else nextDir=dy>0?{x:0,y:1}:{x:0,y:-1};
+  if(nextDir.x===-dir.x&&nextDir.y===-dir.y) nextDir=dir;
+});
+
+document.getElementById('btn').addEventListener('click', () => {
+  document.getElementById('overlay').style.display = 'none';
+  init();
+  clearInterval(gameLoop);
+  function tick() {
+    const prevLevel = level;
+    step();
+    if (alive && level !== prevLevel) {
+      clearInterval(gameLoop);
+      gameLoop = setInterval(tick, speed());
+    }
+  }
+  gameLoop = setInterval(tick, speed());
+});
+
+// Initial draw
+ctx.fillStyle = '#050810';
+ctx.fillRect(0,0,canvas.width,canvas.height);
+</script>
+</body>
+</html>
